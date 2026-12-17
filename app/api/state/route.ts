@@ -1,0 +1,7 @@
+import {NextRequest,NextResponse} from 'next/server';
+import {validateSession,secureMode} from '@/lib/auth';
+import {connectDB,StateModel} from '@/lib/db';
+export const runtime='nodejs';
+const valid=async(req:NextRequest)=>secureMode()&&Boolean(process.env.MONGODB_URI)&&await validateSession(req.cookies.get('lockin_session')?.value);
+export async function GET(req:NextRequest){if(!await valid(req))return NextResponse.json({error:'Cloud sync not configured or unauthorized'},{status:401});try{await connectDB();const doc=await StateModel.findOne({key:'personal'}).lean();return NextResponse.json({state:doc?.payload||null,updatedAt:doc?.updatedAt||null});}catch{return NextResponse.json({error:'Database unavailable'},{status:503});}}
+export async function PUT(req:NextRequest){if(!await valid(req))return NextResponse.json({error:'Cloud sync not configured or unauthorized'},{status:401});const origin=req.headers.get('origin');if(origin&&origin!==req.nextUrl.origin)return NextResponse.json({error:'Origin denied'},{status:403});const state=await req.json().catch(()=>null);if(!state||!Array.isArray(state.goals)||!Array.isArray(state.habits)||!Array.isArray(state.transactions)||JSON.stringify(state).length>2_000_000)return NextResponse.json({error:'Invalid state'},{status:400});try{await connectDB();await StateModel.findOneAndUpdate({key:'personal'},{$set:{payload:state,updatedAt:new Date()}},{upsert:true});return NextResponse.json({ok:true});}catch{return NextResponse.json({error:'Database unavailable'},{status:503});}}

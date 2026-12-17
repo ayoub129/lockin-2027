@@ -1,0 +1,5 @@
+export const secureMode=()=>Boolean(process.env.APP_ACCESS_PASSWORD && process.env.SESSION_SECRET);
+const hex=(bytes:ArrayBuffer)=>Array.from(new Uint8Array(bytes)).map(x=>x.toString(16).padStart(2,'0')).join('');
+async function sign(value:string){const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(process.env.SESSION_SECRET||''),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(value)));}
+export async function createSession(){const exp=Date.now()+30*24*60*60*1000;return `${exp}.${await sign(String(exp))}`;}
+export async function validateSession(token?:string){if(!secureMode()||!token)return false;const [exp,sig]=token.split('.');if(!exp||!sig||!/^\d+$/.test(exp)||Number(exp)<Date.now())return false;const actual=await sign(exp);if(actual.length!==sig.length)return false;let mismatch=0;for(let i=0;i<actual.length;i++)mismatch|=actual.charCodeAt(i)^sig.charCodeAt(i);return mismatch===0;}
